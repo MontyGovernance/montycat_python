@@ -5,6 +5,24 @@ All notable changes to the Montycat Python client are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.8] - 2026-12-08
+
+### Added
+
+- Copy a keyspace or a whole store between instances, for example from
+  development to production, with the export file kept on this machine:
+  `Engine.export_keyspace()`, `Engine.import_keyspace()`,
+  `Engine.export_store()`, and `Engine.import_store()`. Records keep their
+  keys, values, pointers, timestamps, expirations, and semantic vectors.
+  Exports never overwrite an existing local file and are created readable only
+  by the current user; the server's copy is removed afterwards, also when an
+  import fails. Superowner only. Requires Montycat Semantic server 1.3.11 or newer.
+
+### Changed
+
+- `Engine.list_owners()` called with owner credentials returns that owner's
+  own entry on servers 1.3.11 and newer, instead of failing.
+
 ## [1.2.7] - 2026-11-01
 
 ### Added
