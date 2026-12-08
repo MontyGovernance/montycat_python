@@ -296,7 +296,8 @@ class Engine:
 
     async def list_owners(self) -> Any:
         """
-        Lists all owners registered on the server.
+        Lists owners and their data permissions. The superowner gets every
+        owner; an owner gets only their own entry (server 1.3.11 and newer).
 
         Returns:
             Any: The server's response containing the list of owners.

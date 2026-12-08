@@ -526,6 +526,42 @@ await connection.remove_owner("alice")
 [Data-mesh governance](#data-mesh-governance-for-shared-and-multi-tenant-deployments) at
 the end of this document.
 
+Signed in as an owner, `list_owners()` returns only that owner's own entry, so an owner
+can see what they may access. An owner also sees only the stores and keyspaces they can
+reach.
+
+## 📦 Export & Import
+
+Copy a keyspace, or a whole store, between instances — for example from development to
+production. The export file is saved on your machine; the client moves it to and from
+the server for you. Requires the superowner.
+
+```python
+# One keyspace
+await connection.export_keyspace("orders", "orders.mcx")
+await production.import_keyspace("orders", "orders.mcx")
+await production.import_keyspace("orders_copy", "orders.mcx")   # under another name
+
+# Every keyspace of a store
+await connection.export_store("catalog.mcx")
+await production.import_store("catalog.mcx")   # creates the store if it is missing
+```
+
+- Records keep their keys, values, pointers, timestamps, expirations, and semantic
+  vectors, so pointers into the copied data keep working.
+- `import_store` replaces each keyspace in the file and keeps the target store's other
+  keyspaces.
+- The whole file is checked before anything changes. Pointers to records that exist
+  neither in the file nor on the target are refused; pass `allow_dangling=True` to
+  import anyway.
+- Writes to the exported keyspaces wait while an export runs; `no_freeze=True` skips
+  that and accepts a copy that may include changes made meanwhile.
+- An existing local file is never overwritten. Both sides need the same
+  `major.minor` server version.
+
+The reply carries `count`, `bytes`, `sha256`, and the local `saved_to` path for an
+export, and `count`, `keyspaces`, and `warnings` for an import.
+
 ## 🔗 Links
 
 - 🌐 **Website & Docs** — https://montygovernance.com
