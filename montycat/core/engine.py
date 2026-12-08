@@ -1,3 +1,7 @@
+import os
+import secrets
+import time
+
 import orjson
 from typing import Union, List, Optional, Any
 from urllib.parse import urlparse
@@ -530,6 +534,134 @@ class Engine:
 
     async def policy_export(self, format: PolicyFormat = PolicyFormat.JSON) -> Any:
         return await self._execute_query_with_credentials(['policy-export', 'format', format.value])
+
+    # Bytes per upload request, at most (a longer line is sent whole).
+    _UPLOAD_CHUNK = 4 * 1024 * 1024
+
+    async def export_store(self, path: str, no_freeze: bool = False, store: Optional[str] = None) -> Any:
+        """
+        Exports every keyspace of a store to one local file. Requires the superowner.
+
+        Same as :meth:`export_keyspace` for the whole store; the reply lists
+        each keyspace under ``keyspaces``.
+        """
+        return await self._export_to_file(path, None, no_freeze, store)
+
+    async def import_store(self, path: str, allow_dangling: bool = False, store: Optional[str] = None) -> Any:
+        """
+        Imports every keyspace in a local export file, each under its own name.
+        Requires the superowner.
+
+        Each keyspace in the file replaces the keyspace of the same name; other
+        keyspaces of the store are kept.
+        """
+        return await self._import_from_file(path, None, allow_dangling, store)
+
+    async def export_keyspace(self, keyspace: str, path: str, no_freeze: bool = False, store: Optional[str] = None) -> Any:
+        """
+        Exports a keyspace and saves it to a local file. Requires the superowner.
+
+        The engine writes the export in its exports directory; this downloads
+        it to ``path`` and removes the server's copy. ``path`` must not exist.
+
+        Args:
+            keyspace: The keyspace to export.
+            path: Where to save the export file on this machine.
+            no_freeze: Do not block writes to the keyspace during the export.
+            store: The store, if not this engine's store.
+
+        Returns:
+            The export reply (``file``, ``count``, ``bytes``, ``sha256``,
+            ``keyspaces``) with ``saved_to`` added, or the first failed reply.
+        """
+        return await self._export_to_file(path, keyspace, no_freeze, store)
+
+    async def _export_to_file(self, path: str, keyspace: Optional[str], no_freeze: bool, store: Optional[str]) -> Any:
+        if os.path.exists(path):
+            return {"status": False, "payload": None, "error": f"{path} already exists"}
+        command = ['export', 'store', store or self.store]
+        if keyspace is not None:
+            command += ['keyspace', keyspace]
+        if no_freeze:
+            command.append('no-freeze')
+        exported = await self._execute_query_with_credentials(command)
+        if not exported.get('status'):
+            return exported
+        name = os.path.basename(exported['payload']['file'])
+        partial = path + '.partial'
+        try:
+            fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'wb') as file:
+                offset = 0
+                while True:
+                    chunk = await self._execute_query_with_credentials(
+                        ['export-download', 'file', name, 'offset', str(offset)])
+                    if not chunk.get('status'):
+                        return chunk
+                    file.write(chunk['payload']['data'].encode())
+                    if chunk['payload']['done']:
+                        break
+                    offset = chunk['payload']['next']
+            os.replace(partial, path)
+        finally:
+            if os.path.exists(partial):
+                os.remove(partial)
+            await self._execute_query_with_credentials(['export-remove', 'file', name])
+        exported['payload']['saved_to'] = path
+        return exported
+
+    async def import_keyspace(self, keyspace: str, path: str, allow_dangling: bool = False, store: Optional[str] = None) -> Any:
+        """
+        Replaces a keyspace with a local export file. Requires the superowner.
+
+        Uploads ``path`` to the engine, imports it, and removes the server's
+        copy. The engine checks the whole file before changing anything.
+
+        Args:
+            keyspace: The keyspace to replace.
+            path: The export file on this machine.
+            allow_dangling: Import even if pointer targets are missing.
+            store: The store, if not this engine's store.
+
+        Returns:
+            The import reply, or the first failed reply.
+        """
+        return await self._import_from_file(path, keyspace, allow_dangling, store)
+
+    async def _import_from_file(self, path: str, keyspace: Optional[str], allow_dangling: bool, store: Optional[str]) -> Any:
+        name = f"upload.{int(time.time() * 1000)}.{secrets.token_hex(4)}.mcx"
+        try:
+            with open(path, 'rb') as file:
+                offset = 0
+                while True:
+                    lines = []
+                    size = 0
+                    at_end = False
+                    while size < self._UPLOAD_CHUNK:
+                        line = file.readline()
+                        if not line:
+                            at_end = True
+                            break
+                        lines.append(line)
+                        size += len(line)
+                    command = ['export-upload', 'file', name, 'offset', str(offset), 'data', b''.join(lines).decode()]
+                    if at_end:
+                        command.append('final')
+                    uploaded = await self._execute_query_with_credentials(command)
+                    if not uploaded.get('status'):
+                        return uploaded
+                    offset = uploaded['payload']['size']
+                    if at_end:
+                        break
+            command = ['import', 'store', store or self.store]
+            if keyspace is not None:
+                command += ['keyspace', keyspace]
+            command += ['file', name]
+            if allow_dangling:
+                command.append('allow-dangling')
+            return await self._execute_query_with_credentials(command)
+        finally:
+            await self._execute_query_with_credentials(['export-remove', 'file', name])
 
     async def get_structure_available(self) -> Any:
         """
