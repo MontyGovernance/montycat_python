@@ -90,6 +90,37 @@ def modify_pointers(value: dict) -> dict:
 
     return value
 
+# Characters the engine treats as blank in a field name.
+_BLANK_FIELD_NAME_CHARS = " \t\n\r"
+BLANK_FIELD_NAME_ERROR = "Field names must not be empty or whitespace-only"
+
+_CONTAINERS = (dict, list, tuple)
+
+def _has_blank_field_name(value: Any) -> bool:
+    """
+    Returns True if `value` contains a dict whose field name is empty or made
+    only of spaces, tabs, \\n or \\r, at any depth (including dicts inside lists).
+
+    Only field names are checked: empty or blank string VALUES are allowed.
+    Used on write paths only, so existing data with such names stays readable.
+    """
+    # Runs on every write, so the common case stays cheap: a name is only
+    # stripped when it starts with whitespace, and only dicts and lists are
+    # recursed into (plain values cost no extra call).
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(k, str) and (
+                not k or (k[0] in _BLANK_FIELD_NAME_CHARS and not k.strip(_BLANK_FIELD_NAME_CHARS))
+            ):
+                return True
+            if isinstance(v, _CONTAINERS) and _has_blank_field_name(v):
+                return True
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            if isinstance(v, _CONTAINERS) and _has_blank_field_name(v):
+                return True
+    return False
+
 def normalize_bools(s):
     """
     Normalize Python booleans and None in the given input by converting them to their JSON representation.
@@ -150,7 +181,17 @@ def convert_to_binary_query(
 
     Raises:
         ValueError: If bulk values contain multiple schemas
+        ValueError: If a write value (value, bulk_values, bulk_keys_values)
+            has an empty or whitespace-only field name at any depth
     """
+
+    # Write values only (insert/update, single and bulk); lookups are not checked.
+    if (
+        _has_blank_field_name(value)
+        or _has_blank_field_name(bulk_values)
+        or _has_blank_field_name(list((bulk_keys_values or {}).values()))
+    ):
+        raise ValueError(BLANK_FIELD_NAME_ERROR)
 
     search_criteria = search_criteria or {}
     value = value or {}

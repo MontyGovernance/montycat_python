@@ -5,6 +5,16 @@ All notable changes to the Montycat Python client are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.9] - 2026-12-20
+
+### Changed
+
+- Writes (`insert_value`, `insert_custom_key_value`, `update_value`,
+  `insert_bulk`, `update_bulk`) refuse values with a field name that is empty
+  or made only of whitespace, at any depth, with a `ValueError` before
+  anything is sent. Reads and lookups are unchanged, so existing records stay
+  readable. Montycat Semantic server 1.3.17 and newer refuse such writes too.
+
 ## [1.2.8] - 2026-12-08
 
 ### Added
