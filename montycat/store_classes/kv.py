@@ -30,6 +30,10 @@ class generic_kv:
             callback: A function called with response data as it is received.
         Returns:
             A tuple of (task, stop_event). Call stop_event.set() to stop the subscription.
+            The task finishes when the subscription ends: with None after a stop, or with an
+            "Error: ..." string if the connection closed. There is no automatic reconnect:
+            subscribe again, then re-read the data, because changes made in between are not
+            replayed.
         """
         if not callback:
             raise ValueError("Callback function is not provided")

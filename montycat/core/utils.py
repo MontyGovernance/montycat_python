@@ -150,6 +150,11 @@ async def _subscription(host, port, query, callback, stop_event, options):
                 await asyncio.gather(stop_waiter, return_exceptions=True)
 
         return None  # subscription ended
+    except asyncio.IncompleteReadError:
+        # EOF. After a stop it is only the other side of the same shutdown.
+        if stop_event is not None and stop_event.is_set():
+            return None
+        return "Error: subscription connection closed by the server"
     except Exception as e:
         return f"Error: {e}"
     finally:

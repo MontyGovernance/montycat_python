@@ -426,6 +426,11 @@ await task
 to `port + 1` — that is the second port (`21211`) published in the Docker command above.
 Override it with `subscription_port=` if your deployment maps it elsewhere.
 
+The task finishes when the subscription ends: with `None` after `stop.set()`, or with an
+`"Error: ..."` string if the connection closed. The client does not reconnect by itself, and
+changes made while disconnected are not replayed: subscribe again first, then re-read the
+data you depend on.
+
 ## 🔐 TLS
 
 Pass `tls=True` to negotiate an encrypted connection. It applies to commands and
