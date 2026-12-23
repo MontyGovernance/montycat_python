@@ -140,7 +140,7 @@ class persistent_kv:
         compression.
 
         Args:
-            cache: Optional cache size in bytes. If None, no cache is used.
+            cache: Optional cache size in megabytes. If None, the server default (8 MB) is used.
             compression: Whether to enable compression. Default is False.
 
         Returns:
@@ -173,7 +173,7 @@ class persistent_kv:
         the server rejects a value that differs from the existing setting.
 
         Args:
-            cache: Optional cache size in bytes. If None, no cache is used.
+            cache: Optional cache size in megabytes. If None, the server default (8 MB) is used.
             compression: Existing compression setting to assert. Omit it for a
                          cache-only update.
 
